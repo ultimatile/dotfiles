@@ -1,0 +1,5 @@
+[tui.keymap.composer]
+submit = "super-enter"
+
+[tui.keymap.editor]
+insert_newline = "enter"

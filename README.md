@@ -40,6 +40,12 @@ reason to carry them. Run them from the repository root.
 uvx pytest .claude/hooks-test
 ```
 
+## Codex
+
+```sh
+sh "$HOME/dotfiles/codex/apply-config.sh"
+```
+
 ## Cwq
 
 Lists linked worktrees, tagged by the tool that created them (Claude Code, gwq, other).
