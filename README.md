@@ -213,6 +213,13 @@ ln -s $HOME/{dotfiles,Library/Application\ Support}/nushell/config.nu
 ln -s $HOME/{dotfiles,Library/Application\ Support}/nushell/env.nu
 ```
 
+## Rex
+
+```sh:
+mkdir -p $HOME/.config/rex
+ln -s $HOME/{dotfiles,.config}/rex/init.lua
+```
+
 ## Starship
 
 ```sh:
