@@ -92,10 +92,15 @@ ln -s $HOME/{dotfiles,.config}/gh-dash/config.yml
 
 ## Ghostty
 
-```sh:
-ln -s $HOME/dotfiles/ghostty/config ~/Library/Application\ Support/com.mitchellh.ghostty/config
-cp $HOME/dotfiles/ghostty/machine-specific ~/Library/Application\ Support/com.mitchellh.ghostty/
+```sh
+ghostty_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/ghostty"
+ghostty_app_dir="$HOME/Library/Application Support/com.mitchellh.ghostty"
+mkdir -p "$ghostty_config_dir" "$ghostty_app_dir"
+ln -s "$HOME/dotfiles/ghostty/config" "$ghostty_config_dir/config"
+cp -n "$HOME/dotfiles/ghostty/machine-specific" "$ghostty_app_dir/"
 ```
+
+If you already linked the shared `config` in Application Support, move that link to `config.duplicate.bak`. Ghostty loads both locations, so two links to the shared config load `machine-specific` twice and trigger `cycle detected`.
 
 ## Git
 
