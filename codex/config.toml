@@ -1,3 +1,6 @@
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+
 [tui.keymap.composer]
 submit = "super-enter"
 
