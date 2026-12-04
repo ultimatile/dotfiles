@@ -50,9 +50,26 @@ if [ -n "$CMUX_WORKSPACE_ID" ] && [ -x "$CMUX" ] && "$CMUX" ping >/dev/null 2>&1
   exit 0
 fi
 
-if pgrep -qx arto 2>/dev/null; then
-  arto --behind --directory="$DRAFTS" "$FILE" >/dev/null 2>&1 && exit 0
+# Arto re-renders a file that changes on disk, but opens it again each time it is handed over,
+# so hand each draft over once per Arto run, in a window of its own. The pid scopes the record
+# to that run.
+STATE="$DRAFTS/.arto-opened"
+arto_pid() { pgrep -x arto 2>/dev/null | head -n 1; }
+pid=$(arto_pid)
+if [ -n "$pid" ]; then
+  grep -qxF "$pid"$'\t'"$FILE" "$STATE" 2>/dev/null && exit 0
+  arto --open=new --behind --directory="$DRAFTS" "$FILE" >/dev/null 2>&1 || not_shown
 elif [ -d /Applications/Arto.app ]; then
-  open -g -a Arto "$FILE" 2>/dev/null && exit 0
+  open -g -a Arto "$FILE" 2>/dev/null || not_shown
+  # record under the pid of the run just launched, or the next edit opens the draft again
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pid=$(arto_pid)
+    [ -n "$pid" ] && break
+    sleep 0.2
+  done
+  [ -n "$pid" ] || exit 0
+else
+  not_shown
 fi
-not_shown
+printf '%s\t%s\n' "$pid" "$FILE" >>"$STATE"
+exit 0
