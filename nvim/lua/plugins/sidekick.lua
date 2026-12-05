@@ -3,6 +3,7 @@
 return {
   {
     "folke/sidekick.nvim",
+    optional = true,
     keys = {
       {
         "<tab>",

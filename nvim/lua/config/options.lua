@@ -21,7 +21,7 @@ vim.o.wrap = true
 -- https://github.com/LazyVim/LazyVim/discussions/2248
 vim.g.minipairs_disable = true
 
--- use copilot with tab accept
+-- Prefer inline AI suggestions when enabling the Copilot extra.
 vim.g.ai_cmp = false
 
 -- set spelllang

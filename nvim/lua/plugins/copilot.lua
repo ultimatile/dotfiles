@@ -1,5 +1,6 @@
 return {
   "zbirenbaum/copilot.lua",
+  optional = true,
   dependencies = {
     "tpope/vim-repeat",
   },

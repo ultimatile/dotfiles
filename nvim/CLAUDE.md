@@ -20,9 +20,9 @@ This configuration uses a **custom JKLS movement scheme**:
 - **Original delete**: `<leader>D` performs yanking delete operations  
 - **Line manipulation**: Advanced line duplication and movement with `<C-P>` and `<M-Up/Down>`
 - **Buffer navigation**: `<Tab>` for window switching, `<S-Tab>` for buffer cycling
-- **AI Integration**: Copilot with custom completion behavior and chat integration
 
-### AI Features
-- Copilot enabled with `vim.g.ai_cmp = false` (tab-based acceptance)
-- Blink completion engine with copilot integration
-- Custom word-level suggestion acceptance
+### Copilot
+Enable `ai.copilot`, `ai.copilot-chat`, and `ai.sidekick` in `:LazyExtras` and
+restart Neovim. The Copilot extra enables custom word-level suggestion acceptance.
+With Sidekick enabled, normal-mode `<Tab>` tries the next edit suggestion before
+switching windows.

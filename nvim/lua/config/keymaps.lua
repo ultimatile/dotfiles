@@ -137,8 +137,10 @@ xmapkey("<C-S-P>", ":copy '>+0<CR>gv", { desc = "Duplicate selected lines above"
 
 xmapkey("gp", "y`>p", { desc = "Duplicate selected characters" })
 
--- <Tab> mapping is now handled by sidekick.lua plugin config
--- to support Copilot NES with fallback to window switching
+if not LazyVim.has("sidekick.nvim") then
+  nmapkey("<Tab>", "<C-w>w", { desc = "Next Window" })
+end
+
 -- map <S-Tab> to switch between buffers (needs bufferline)
 nmapkey("<S-Tab>", function()
   vim.cmd("BufferLineCycleNext")
