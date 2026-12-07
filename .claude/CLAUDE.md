@@ -19,7 +19,7 @@ This document outlines the coding standards and practices.
 
 ## Drafts for approval
 
-- A draft that needs the user's approval before it goes out (issue / PR body, commit message, comment, any text to be posted) is written with the Write tool to `<scratchpad>/drafts/<slug>.md`; revisions edit the same file with Edit. A PostToolUse hook (`hooks/preview-draft.sh`) shows that file to the user on every write (inside cmux: a tab in a live-reloading markdown viewer pane; otherwise Arto), so the user already sees it: reply with the path only and do not repeat the body in chat. If the hook reports that no viewer could display it, present the full body in chat instead. A skill step saying "present the draft verbatim" is satisfied by this file.
+- A draft that needs the user's approval before it goes out (issue / PR body, commit message, comment, any text to be posted) is written with the Write tool to `<scratchpad>/drafts/<slug>.md`; revisions edit the same file with Edit. A PostToolUse hook (`hooks/preview-draft.sh`) shows that file to the user on every write (inside cmux: a tab in a live-reloading markdown viewer pane; inside Rex: a markless pane beside this session's pane; otherwise Arto), so the user already sees it: reply with the path only and do not repeat the body in chat. If the hook reports that no viewer could display it, present the full body in chat instead. A skill step saying "present the draft verbatim" is satisfied by this file.
 - The hook only works on the local Mac. In a remote session, how to show drafts is not settled yet; ask the user.
 
 ## Shell

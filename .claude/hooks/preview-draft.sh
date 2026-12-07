@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # PostToolUse(Edit|Write): show an approval draft written under <scratchpad>/drafts/ to the user.
 # Inside cmux: one markdown viewer pane per session, one tab per draft; the viewer live-reloads,
-# so a draft that already has a tab needs nothing. Outside cmux: Arto, with drafts/ in the sidebar.
+# so a draft that already has a tab needs nothing. Inside Rex: a markless pane beside this
+# session's own pane. Otherwise: Arto, with drafts/ in the sidebar.
 # When neither can show it, tell the model so it presents the body in chat instead.
 IN=$(cat)
 if command -v jq >/dev/null; then
@@ -47,6 +48,29 @@ if [ -n "$CMUX_WORKSPACE_ID" ] && [ -x "$CMUX" ] && "$CMUX" ping >/dev/null 2>&1
   surface=${BASH_REMATCH[1]}
   [ -n "$pane" ] && "$CMUX" move-surface --surface "$surface" --pane "$pane" --focus false >/dev/null 2>&1
   printf '%s\t%s\n' "$FILE" "$surface" >>"$STATE"
+  exit 0
+fi
+
+# Rex: anchor on REX_BLOCK, the pane this Claude runs in, so the viewer lands beside it and not
+# beside whichever pane has focus. One viewer per session: a newer draft opens next to the old
+# viewer, which then closes, so the new one takes its place even if the user moved it.
+# markless --watch re-renders on every write, so a draft already on screen needs nothing.
+# --no-inline-math: inline math is rendered as an image too, not as a Unicode approximation.
+if [ -n "$REX_BLOCK" ] && command -v rex >/dev/null && MARKLESS=$(command -v markless); then
+  STATE="$DRAFTS/.rex-viewer" # path<TAB>block showing it
+  shown="" block=""
+  [ -f "$STATE" ] && IFS=$'\t' read -r shown block <"$STATE"
+  if [ -n "$block" ] && rex block inspect "$block" --json >/dev/null 2>&1; then
+    [ "$shown" = "$FILE" ] && exit 0
+    anchor=$block
+  else
+    anchor=$REX_BLOCK block=""
+  fi
+  out=$(rex split -b "$anchor" --split=right --ratio 40 --focus=false --label draft \
+    --shell=none --json -- "$MARKLESS" --watch --no-inline-math "$FILE" 2>/dev/null) || not_shown
+  [[ $out =~ \"block_ids\"[^]]*\"(block:[^\"]+)\" ]] || not_shown
+  [ -n "$block" ] && rex block close "$block" >/dev/null 2>&1
+  printf '%s\t%s\n' "$FILE" "${BASH_REMATCH[1]}" >"$STATE"
   exit 0
 fi
 
