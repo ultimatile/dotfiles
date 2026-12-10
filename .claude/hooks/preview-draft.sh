@@ -55,7 +55,9 @@ fi
 # beside whichever pane has focus. One viewer per session: a newer draft opens next to the old
 # viewer, which then closes, so the new one takes its place even if the user moved it.
 # markless --watch re-renders on every write, so a draft already on screen needs nothing.
-# --no-inline-math: inline math is rendered as an image too, not as a Unicode approximation.
+# No --no-inline-math: markless can only place a Typst-rendered inline formula on a line of its
+# own, which breaks the sentence; a Unicode approximation keeps it in the text. $$ blocks are
+# still rendered by Typst.
 if [ -n "$REX_BLOCK" ] && command -v rex >/dev/null && MARKLESS=$(command -v markless); then
   STATE="$DRAFTS/.rex-viewer" # path<TAB>block showing it
   shown="" block=""
@@ -67,7 +69,7 @@ if [ -n "$REX_BLOCK" ] && command -v rex >/dev/null && MARKLESS=$(command -v mar
     anchor=$REX_BLOCK block=""
   fi
   out=$(rex split -b "$anchor" --split=right --ratio 40 --focus=false --label draft \
-    --shell=none --json -- "$MARKLESS" --watch --no-inline-math "$FILE" 2>/dev/null) || not_shown
+    --shell=none --json -- "$MARKLESS" --watch "$FILE" 2>/dev/null) || not_shown
   [[ $out =~ \"block_ids\"[^]]*\"(block:[^\"]+)\" ]] || not_shown
   [ -n "$block" ] && rex block close "$block" >/dev/null 2>&1
   printf '%s\t%s\n' "$FILE" "${BASH_REMATCH[1]}" >"$STATE"
