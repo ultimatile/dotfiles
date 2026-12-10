@@ -1,8 +1,19 @@
 # dotfiles
 
-![](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
-![](https://img.shields.io/badge/Neovim-57A143?logo=neovim&logoColor=white)
-![](https://img.shields.io/badge/Shell-Fish-34C534)
+![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)
+![home-manager](https://img.shields.io/badge/home--manager-5277C3?style=flat-square&logo=nixos&logoColor=white)
+![Ghostty](https://img.shields.io/badge/Ghostty-3551F3?style=flat-square&logo=ghostty&logoColor=white)
+![Fish](https://img.shields.io/badge/Fish-34C534?style=flat-square&logo=fishshell&logoColor=white)
+![Starship](https://img.shields.io/badge/Starship-DD0B78?style=flat-square&logo=starship&logoColor=white)
+![Neovim](https://img.shields.io/badge/Neovim-57A143?style=flat-square&logo=neovim&logoColor=white)
+![LazyVim](https://img.shields.io/badge/LazyVim-16161E?style=flat-square&logo=lazyvim&logoColor=white)
+![Claude Code](https://img.shields.io/badge/Claude_Code-D97757?style=flat-square&logo=claudecode&logoColor=white)
+
+<sub>Sub</sub><br>
+![WezTerm](https://img.shields.io/badge/WezTerm-4E49EE?style=flat-square&logo=wezterm&logoColor=white)
+![Zsh](https://img.shields.io/badge/Zsh-F15A24?style=flat-square&logo=zsh&logoColor=white)
+![Nushell](https://img.shields.io/badge/Nushell-4E9A06?style=flat-square&logo=nushell&logoColor=white)
+![Vim](https://img.shields.io/badge/Vim-019733?style=flat-square&logo=vim&logoColor=white)
 
 ## Aerospace
 
