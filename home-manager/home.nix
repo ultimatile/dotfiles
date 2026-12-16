@@ -40,6 +40,7 @@
     arpack
     bash
     cargo-make
+    chafa
     choose # brew: choose-rust
     clang-tools # brew: clang-format
     claude-powerline
@@ -77,6 +78,7 @@
     less
     git-filter-repo
     gnumake # brew: make
+    macmon
     meson
     mkdocs
     neovim
