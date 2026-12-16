@@ -3,6 +3,8 @@ gui:
     selectedLineBgColor:
       - "#073B36"
   language: ja
+os:
+  copyToClipboardCmd: printf "\033]52;c;$(printf %s {{text}} | base64 | tr -d '\n')\a" > /dev/tty
 keybinding:
   universal:
     copyToClipboard: y
@@ -85,7 +87,7 @@ customCommands:
     output: terminal
   - key: "y"
     context: "commits"
-    command: "printf {{.SelectedCommit.Hash}} | head -c7 | pbcopy"
+    command: printf "\033]52;c;$(printf %s {{.SelectedCommit.Hash}} | head -c7 | base64 | tr -d '\n')\a" > /dev/tty
     description: "ショートコミットハッシュをクリップボードにコピー"
   - key: "c"
     context: "reflogCommits"
