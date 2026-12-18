@@ -52,27 +52,45 @@ if [ -n "$CMUX_WORKSPACE_ID" ] && [ -x "$CMUX" ] && "$CMUX" ping >/dev/null 2>&1
 fi
 
 # Rex: anchor on REX_BLOCK, the pane this Claude runs in, so the viewer lands beside it and not
-# beside whichever pane has focus. One viewer per session: a newer draft opens next to the old
-# viewer, which then closes, so the new one takes its place even if the user moved it.
+# beside whichever pane has focus. One viewer per draft, stacked in a single column: the first
+# opens to the right, each later one below the newest viewer still open, so the column is
+# followed even if the user moved it.
 # markless --watch re-renders on every write, so a draft already on screen needs nothing.
 # No --no-inline-math: markless can only place a Typst-rendered inline formula on a line of its
 # own, which breaks the sentence; a Unicode approximation keeps it in the text. $$ blocks are
 # still rendered by Typst.
 if [ -n "$REX_BLOCK" ] && command -v rex >/dev/null && MARKLESS=$(command -v markless); then
-  STATE="$DRAFTS/.rex-viewer" # path<TAB>block showing it
-  shown="" block=""
-  [ -f "$STATE" ] && IFS=$'\t' read -r shown block <"$STATE"
-  if [ -n "$block" ] && rex block inspect "$block" --json >/dev/null 2>&1; then
-    [ "$shown" = "$FILE" ] && exit 0
-    anchor=$block
-  else
-    anchor=$REX_BLOCK block=""
+  STATE="$DRAFTS/.rex-viewer" # path<TAB>block showing it, oldest first
+  viewers=()                  # blocks still on screen, top to bottom
+  if [ -f "$STATE" ]; then
+    while IFS=$'\t' read -r shown block; do
+      info=$(rex block inspect "$block" --json 2>/dev/null </dev/null) || continue
+      [[ $info =~ \"placement\":\ *\"placed\" ]] || continue
+      [ "$shown" = "$FILE" ] && exit 0
+      viewers+=("$block")
+    done <"$STATE"
   fi
-  out=$(rex split -b "$anchor" --split=right --ratio 40 --focus=false --label draft \
+  if [ ${#viewers[@]} -eq 0 ]; then
+    place=(-b "$REX_BLOCK" --split=right)
+  else
+    place=(-b "${viewers[${#viewers[@]} - 1]}" --split=below)
+  fi
+  out=$(rex split "${place[@]}" --focus=false --label draft \
     --shell=none --json -- "$MARKLESS" --watch "$FILE" 2>/dev/null) || not_shown
   [[ $out =~ \"block_ids\"[^]]*\"(block:[^\"]+)\" ]] || not_shown
-  [ -n "$block" ] && rex block close "$block" >/dev/null 2>&1
-  printf '%s\t%s\n' "$FILE" "${BASH_REMATCH[1]}" >"$STATE"
+  viewers+=("${BASH_REMATCH[1]}")
+  printf '%s\t%s\n' "$FILE" "${BASH_REMATCH[1]}" >>"$STATE"
+
+  # Splitting the bottom viewer each time nests the splits: each border divides one viewer from
+  # all those below it. Equal heights therefore need 1/n, 1/(n-1), ..., 1/2 from the top down.
+  # A border that no longer exists because the user moved a viewer just fails.
+  n=${#viewers[@]}
+  for ((i = 0; i < n - 1; i++)); do
+    args=$(awk -v k=$((n - i)) -v b="${viewers[i]}" -v a="${viewers[i + 1]}" 'BEGIN {
+      printf "{\"direction\":\"vertical\",\"ratio\":%.4f,\"before_block_id\":\"%s\",\"after_block_id\":\"%s\"}", 1 / k, b, a
+    }')
+    rex api call -s "$REX_BLOCK" session.resize_pane "$args" >/dev/null 2>&1
+  done
   exit 0
 fi
 
