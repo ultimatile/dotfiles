@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "command(cat)",
+      "command(file)",
+      "command(git blame)",
+      "command(git diff)",
+      "command(git grep)",
+      "command(git log)",
+      "command(git ls-files)",
+      "command(git ls-tree)",
+      "command(git rev-parse)",
+      "command(git show)",
+      "command(git status)",
+      "command(grep)",
+      "command(head)",
+      "command(ls)",
+      "command(rg)",
+      "command(tail)",
+      "command(wc)",
+      "command(which)"
+    ]
+  }
+}

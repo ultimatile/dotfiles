@@ -39,6 +39,7 @@ ln -s $HOME/{dotfiles/,}.claude/claude-powerline.json
 ln -s $HOME/ghq/github.com/ultimatile/hpc/.claude/skills/hpc $HOME/dotfiles/.claude/skills/hpc
 ln -s $HOME/{dotfiles/,}.claude/skills/japanese-writing
 ln -s $HOME/{dotfiles/,}.claude/skills/logseq-paper-notes
+ln -s $HOME/{dotfiles/,}.claude/skills/delegate-to-gemini
 ```
 
 For the in-house tools the hooks call, see [`.claude/README.md`](.claude/README.md).
