@@ -45,7 +45,6 @@
       "Bash(uv sync:*)",
       "Bash(uv build:*)"
     ],
-    "ask": ["Bash(gh pr merge:*)"],
     "deny": [
       "Bash(pip:*)",
       "Bash(pip3:*)",
@@ -54,9 +53,25 @@
       "Bash(micromamba:*)",
       "Bash(pixi:*)"
     ],
+    "ask": ["Bash(gh pr merge:*)"],
     "defaultMode": "auto"
   },
   "model": "opus",
+  "skillOverrides": {
+    "anthropic-skills:built-in-browser": "off",
+    "anthropic-skills:chrome-browser": "off",
+    "anthropic-skills:docs": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:computer-use": "off",
+    "anthropic-skills:google-workspace": "off",
+    "anthropic-skills:morning": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:xlsx": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:skill-creator": "off",
+    "anthropic-skills:import-memory": "off",
+    "anthropic-skills:deep-research": "off"
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -157,21 +172,6 @@
     "rust-analyzer-lsp@claude-plugins-official": true,
     "clangd-lsp@claude-plugins-official": true
   },
-  "skillOverrides": {
-    "anthropic-skills:built-in-browser": "off",
-    "anthropic-skills:chrome-browser": "off",
-    "anthropic-skills:docs": "off",
-    "anthropic-skills:docx": "off",
-    "anthropic-skills:computer-use": "off",
-    "anthropic-skills:google-workspace": "off",
-    "anthropic-skills:morning": "off",
-    "anthropic-skills:pptx": "off",
-    "anthropic-skills:xlsx": "off",
-    "anthropic-skills:pdf": "off",
-    "anthropic-skills:skill-creator": "off",
-    "anthropic-skills:import-memory": "off",
-    "anthropic-skills:deep-research": "off"
-  },
   "language": "Japanese",
   "alwaysThinkingEnabled": true,
   "effortLevel": "high",
@@ -180,6 +180,9 @@
       "effortLevel": "high"
     },
     "claude-opus-5-5": {
+      "effortLevel": "high"
+    },
+    "claude-opus-5-6": {
       "effortLevel": "high"
     }
   },
