@@ -25,6 +25,7 @@ This document outlines the coding standards and practices.
 ## Shell
 
 - Always give `rg` an explicit path — with none it reads stdin and hangs. Say so in every prompt for a subagent that will grep.
+- `core.hooksPath` is set globally to `~/dotfiles/git/hooks`, whose hooks delegate to `.git/hooks`; so `pre-commit install` refuses as is. Run `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0= pre-commit install` instead.
 
 ## References
 
