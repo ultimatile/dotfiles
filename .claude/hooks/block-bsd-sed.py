@@ -127,7 +127,7 @@ def offending(command: str) -> bool:
 # Listed by purpose, not inferred from the command: the agent knows its purpose,
 # and the options shown here are the ones it picks from.
 REASON = (
-    "Blocked: local `sed` is BSD sed. Pick by purpose:\n"
+    "Blocked: don't call `sed` locally; the name is ambiguous (GNU or BSD). Pick by purpose:\n"
     "- Read lines of a file: Read (offset/limit)\n"
     "- Edit one file: Edit\n"
     "- Substitute across files: `sd 'pat' 'rep' files...`\n"
