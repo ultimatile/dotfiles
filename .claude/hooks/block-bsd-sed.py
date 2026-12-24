@@ -38,7 +38,7 @@ from pathlib import Path, PurePosixPath
 # sibling import fail and the harness silently runs the command unguarded.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from shell_tokens import is_separator, tokenize  # noqa: E402
+from shell_tokens import is_separator, strip_heredocs, tokenize  # noqa: E402
 
 # Prefix commands that run their argument as a command: the token after them
 # (and after their flags / VAR=val / duration args) is again a command position.
@@ -51,24 +51,6 @@ EXEC_FLAGS = {
     "find": {"-exec", "-execdir", "-ok", "-okdir"},
     "fd": {"-x", "--exec", "-X", "--exec-batch"},
 }
-
-
-# `<<WORD`, `<<-WORD`, `<<'WORD'`, `<<"WORD"`, but not the here-string `<<<`.
-HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
-
-
-def strip_heredocs(command: str) -> str:
-    """Remove heredoc bodies (and their terminator lines) from a command line."""
-    out: list[str] = []
-    pending: list[str] = []
-    for line in command.split("\n"):
-        if pending:
-            if line.strip() == pending[0]:
-                pending.pop(0)
-            continue
-        out.append(line)
-        pending.extend(m.group(2) for m in HEREDOC.finditer(line))
-    return "\n".join(out)
 
 
 def segments(command: str) -> list[list[str]]:

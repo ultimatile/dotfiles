@@ -94,3 +94,9 @@ def test_invocations_accepts_any_iterable_of_names() -> None:
         assert list(invocations("rg -n pat src", names)) == [
             ("rg", ["-n", "pat", "src"])
         ]
+
+
+def test_comment_does_not_join_the_next_line() -> None:
+    """Otherwise `rm`'s `-rf` would be read as one of rg's arguments."""
+    got = list(invocations("rg pat src  # note\nrm -rf dir", {"rg"}))
+    assert got == [("rg", ["pat", "src"])]
