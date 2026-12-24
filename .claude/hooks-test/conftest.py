@@ -55,13 +55,29 @@ class HookRunner(Protocol):
     ) -> str | None: ...
 
 
+class InputHookRunner(Protocol):
+    """(hook, tool_input) -> deny reason, or None if allowed. For non-Bash tools."""
+
+    def __call__(self, hook: str, tool_input: dict[str, str]) -> str | None: ...
+
+
 def _run_hook(
     hook: str,
     command: str,
     extra_env: dict[str, str] | None = None,
     cwd: Path | None = None,
 ) -> str | None:
-    """Run a hook against a Bash command; return its deny reason, or None if allowed.
+    """Run a hook against a Bash command; return its deny reason, or None if allowed."""
+    return _run_hook_input(hook, {"command": command}, extra_env, cwd)
+
+
+def _run_hook_input(
+    hook: str,
+    tool_input: dict[str, str],
+    extra_env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+) -> str | None:
+    """Run a hook against a tool input; return its deny reason, or None if allowed.
 
     Executes the script itself rather than passing it to `sys.executable`, which
     is how settings.json invokes it: the shebang picks the interpreter, so the
@@ -72,7 +88,7 @@ def _run_hook(
     script = HOOKS_DIR / hook
     proc = subprocess.run(
         [str(script)],
-        input=json.dumps({"tool_input": {"command": command}}),
+        input=json.dumps({"tool_input": tool_input}),
         capture_output=True,
         text=True,
         check=False,
@@ -96,6 +112,12 @@ def _run_hook(
 def deny_reason() -> HookRunner:
     """(hook, command) -> the hook's deny reason, or None if it allowed the command."""
     return _run_hook
+
+
+@pytest.fixture(scope="session")
+def deny_reason_for_input() -> InputHookRunner:
+    """(hook, tool_input) -> the hook's deny reason, or None if it allowed the call."""
+    return _run_hook_input
 
 
 @pytest.fixture(scope="session")
