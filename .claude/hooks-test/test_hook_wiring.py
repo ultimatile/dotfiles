@@ -20,6 +20,7 @@ SHARED_MODULE_HOOKS = [
     ("block-rg-replace-confusion.py", "rg -rn pat src"),
     ("block-broad-fs-scan.py", "fd foo /"),
     ("block-arxiv-fetch.py", "curl https://arxiv.org/pdf/2409.03108"),
+    ("block-job-poll-loop.py", "while ssh hpc squeue; do sleep 9; done"),
 ]
 
 
