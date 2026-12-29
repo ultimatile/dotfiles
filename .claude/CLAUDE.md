@@ -27,6 +27,11 @@ This document outlines the coding standards and practices.
 - Always give `rg` an explicit path — with none it reads stdin and hangs. Say so in every prompt for a subagent that will grep.
 - `core.hooksPath` is set globally to `~/dotfiles/git/hooks`, whose hooks delegate to `.git/hooks`; so `pre-commit install` refuses as is. Run `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0= pre-commit install` instead.
 
+## Measurements
+
+- When timing computational code (solvers, simulations, libraries), run on a cluster with `crewster`, not on the local PC. The local PC can be busy with other work, and that noise makes the numbers untrustworthy.
+- When the local environment is itself what is being measured (e.g. fish startup time with `hyperfine`), measure locally.
+
 ## References
 
 - `file:line` is for chat only. In persistent text not pinned to a commit (notes, docs, comments, issue bodies), refer by symbol or section.
