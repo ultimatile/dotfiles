@@ -21,6 +21,7 @@ SHARED_MODULE_HOOKS = [
     ("block-broad-fs-scan.py", "fd foo /"),
     ("block-arxiv-fetch.py", "curl https://arxiv.org/pdf/2409.03108"),
     ("block-job-poll-loop.py", "while ssh hpc squeue; do sleep 9; done"),
+    ("block-bsd-sed.py", "sed -i s/a/b/ f"),
     ("block-oldpwd-cd.py", "cd $OLDPWD"),
 ]
 

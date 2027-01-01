@@ -2,17 +2,21 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-# PreToolUse hook: block local `sed`, which is BSD sed on this Mac.
+# PreToolUse hook: allow local `sed` only in the syntax GNU and BSD sed share.
 #
 # Agents write sed from mixed habits: sometimes GNU (`sed -i 's/a/b/' f`, `\s`,
-# `\+`, the `I` flag), sometimes macOS-aware BSD (`sed -i '' ...`). Whichever
-# dialect the local `sed` is, one of the two habits breaks — and some breakages
-# are silent: BSD sed does not error on `\s` or `\+`, it just stops matching, and
-# `sed -i -e ...` leaves `f-e` backup files behind. Aliasing sed to gsed was tried
-# and removed for the mirror-image reason: it broke the BSD-aware calls.
+# `\+`), sometimes macOS-aware BSD (`sed -i '' ...`). Whichever dialect the local
+# `sed` is, one of the two habits breaks — and some breakages are silent: BSD sed
+# does not error on `\s`, it just stops matching, and `sed -i -e ...` leaves
+# `f-e` backup files behind. Aliasing sed to gsed was tried and removed for the
+# mirror-image reason: it broke the BSD-aware calls.
 #
-# So instead of picking a dialect for the name `sed`, we deny the ambiguous name
-# locally and route to tools whose dialect is fixed: `sd` or `gsed`.
+# The check is an allowlist. The differences between the dialects have no
+# complete list to deny from, while the part agents need from both is small:
+# line ranges, simple addresses, p/d/q/=, and s with plain regexes. SCRIPT below
+# is that part; anything it does not parse is denied and routed to tools whose
+# dialect is fixed (`sd`, `gsed`). To extend it, add the spelling to the test
+# that runs accepted scripts through both seds and compares the output.
 #
 # Remote execution is exempt. A command that runs through `ssh` or
 # `crewster exec` (an ssh wrapper for HPC login nodes) runs sed on a Linux host,
@@ -25,7 +29,8 @@
 # line starting with "sed ..."), but the tokenizer would read each line as a
 # command.
 # Known gap: sed hidden in a quoted string (`bash -c 'sed ...'`) or in a heredoc
-# fed to a local shell (`bash <<'EOF' ... EOF`) is not seen.
+# fed to a local shell (`bash <<'EOF' ... EOF`) is not seen, and a shell
+# variable inside an s command is read as literal text.
 
 from __future__ import annotations
 
@@ -42,7 +47,17 @@ from shell_tokens import is_separator, strip_heredocs, tokenize  # noqa: E402
 
 # Prefix commands that run their argument as a command: the token after them
 # (and after their flags / VAR=val / duration args) is again a command position.
-WRAPPERS = {"sudo", "env", "time", "nohup", "command", "exec", "nice", "timeout", "stdbuf"}
+WRAPPERS = {
+    "sudo",
+    "env",
+    "time",
+    "nohup",
+    "command",
+    "exec",
+    "nice",
+    "timeout",
+    "stdbuf",
+}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
 
@@ -51,6 +66,50 @@ EXEC_FLAGS = {
     "find": {"-exec", "-execdir", "-ok", "-okdir"},
     "fd": {"-x", "--exec", "-X", "--exec-batch"},
 }
+
+
+# --- The shared syntax, as regexes over the script text ---
+
+# A bracket expression, without backslashes: `[\n]` differs between the dialects.
+BRACKET = r"\[\^?\]?(?:\[:[a-z]+:\]|[^\]\[\\\n])*\]"
+# Backslash escapes that mean the same in both dialects.
+LITERAL = r"\\[.*\[\]^$/\\nt-]"
+NUMBER = r"[1-9][0-9]*"
+
+
+def regex_syntax(extended: bool, delim: str) -> str:
+    """A non-empty sed regex between `delim`s."""
+    d = re.escape(delim)
+    if extended:
+        # `\1` in the regex is missing on purpose: BSD does not take it under -E.
+        plain = rf"[^\\\[\n*+?{{}}{d}]"
+        atom = rf"(?:{BRACKET}|{LITERAL}|\\[(){{}}+?|]|{plain})"
+        repeat = r"(?:[*+?]|\{[0-9]+(?:,[0-9]*)?\})"
+    else:
+        plain = rf"[^\\\[\n*{d}]"
+        atom = rf"(?:{BRACKET}|{LITERAL}|\\[()1-9]|{plain})"
+        repeat = r"(?:\*|\\\{[0-9]+(?:,[0-9]*)?\\\})"
+    return rf"(?:{atom}{repeat}?)+"
+
+
+def script_syntax(extended: bool) -> re.Pattern[str]:
+    """A whole sed script: commands separated by `;` or newlines."""
+    context = rf"/{regex_syntax(extended, '/')}/I?"
+    # A line number may come from the shell: `${n}` or `$((n + 1))`.
+    line = rf"(?:{NUMBER}|\$\{{\w+\}}|\$\(\([^()]*\)\))"
+    address = rf"(?:{line}|\$|{context})"
+    addresses = rf"(?:{address}(?:,[ ]*(?:{address}|\+{NUMBER}))?[ ]*(?:![ ]*)?)?"
+    flags = rf"(?:[gpiI]{{0,3}}|{NUMBER}[piI]{{0,2}})"
+    substitutions = []
+    for delim in "/|#,@:%":
+        d = re.escape(delim)
+        new = rf"(?:[^\\\n{d}]|\\[1-9&\\nt/])*"
+        substitutions.append(rf"s{d}{regex_syntax(extended, delim)}{d}{new}{d}{flags}")
+    command = rf"{addresses}(?:[pdq=]|{'|'.join(substitutions)})"
+    return re.compile(rf"\s*{command}[ ]*(?:[;\n]\s*{command}[ ]*)*[;\s]*")
+
+
+SCRIPT = {extended: script_syntax(extended) for extended in (False, True)}
 
 
 def segments(command: str) -> list[list[str]]:
@@ -74,7 +133,9 @@ def strip_prefix(seg: list[str]) -> list[str]:
         elif PurePosixPath(tok).name in WRAPPERS:
             i += 1
             while i < n and (
-                seg[i].startswith("-") or ASSIGNMENT.match(seg[i]) or DURATION.match(seg[i])
+                seg[i].startswith("-")
+                or ASSIGNMENT.match(seg[i])
+                or DURATION.match(seg[i])
             ):
                 i += 1
         else:
@@ -99,40 +160,81 @@ def is_remote(seg: list[str]) -> bool:
     return False
 
 
-def runs_sed(seg: list[str]) -> bool:
-    """True if this simple command executes sed, directly or via xargs/find/fd."""
+def sed_args(seg: list[str]) -> list[str] | None:
+    """Arguments of the sed this simple command runs, directly or via
+    xargs/find/fd. None if it runs no sed.
+    """
     if not seg:
-        return False
+        return None
     head = name(seg[0])
     if head == "sed":
-        return True
+        return seg[1:]
     if head == "xargs":
-        return any(name(t) == "sed" for t in seg[1:])
+        for k, tok in enumerate(seg[1:], start=1):
+            if name(tok) == "sed":
+                return seg[k + 1 :]
+        return None
     flags = EXEC_FLAGS.get(head, set())
     for k, tok in enumerate(seg):
         if tok in flags:
             rest = strip_prefix(seg[k + 1 :])
             if rest and name(rest[0]) == "sed":
-                return True
-    return False
+                return rest[1:]
+    return None
 
 
-def offending(command: str) -> bool:
+def unshared(args: list[str]) -> str | None:
+    """The first argument of a sed call that is outside the shared syntax."""
+    extended = False
+    scripts: list[str] = []
+    operands: list[str] = []
+    it = iter(args)
+    for tok in it:
+        if tok == "--" and not operands:
+            operands.extend(it)
+        elif not tok.startswith("-"):
+            operands.append(tok)
+        elif operands or not re.fullmatch(r"-[nEr]+|-[nEr]*e.*", tok, re.DOTALL):
+            # An option after an operand is an option to GNU, a file to BSD.
+            return tok
+        else:
+            cluster, e, attached = tok[1:].partition("e")
+            extended = extended or "E" in cluster or "r" in cluster
+            if e:
+                scripts.append(attached or next(it, ""))
+    if not scripts:
+        if not operands:
+            return "sed without a script"
+        scripts = operands[:1]
+    for script in scripts:
+        if not SCRIPT[extended].fullmatch(script):
+            return script
+    return None
+
+
+def offending(command: str) -> str | None:
+    """The first unshared argument given to a local sed, or None."""
     segs = [strip_prefix(s) for s in segments(command)]
     if any(is_remote(s) for s in segs):
-        return False
-    return any(runs_sed(s) for s in segs)
+        return None
+    for seg in segs:
+        args = sed_args(seg)
+        found = unshared(args) if args is not None else None
+        if found:
+            return found
+    return None
 
 
 # Listed by purpose, not inferred from the command: the agent knows its purpose,
 # and the options shown here are the ones it picks from.
 REASON = (
-    "Blocked: don't call `sed` locally; the name is ambiguous (GNU or BSD). Pick by purpose:\n"
-    "- Read lines of a file: Read (offset/limit)\n"
+    "Blocked: local `sed` may only use syntax that GNU and BSD sed share, and "
+    "this is not known to be: {found}\n"
+    "Pick by purpose:\n"
     "- Edit one file: Edit\n"
-    "- Substitute across files: `sd 'pat' 'rep' files...`\n"
-    "- In a pipeline: `sd`, or `head`/`tail` for line ranges\n"
-    "- sed-only features: `gsed`"
+    "- Substitute across files or in a pipeline: `sd 'pat' 'rep' [files...]`\n"
+    "- Keep the sed script, in GNU dialect: `gsed`\n"
+    "Line ranges (`sed -n 1,60p f`) and plain `s/a/b/` are fine."
 )
 
 
@@ -143,7 +245,8 @@ def main() -> None:
         return
 
     command = data.get("tool_input", {}).get("command", "")
-    if not command or not offending(command):
+    found = offending(command) if command else None
+    if not found:
         return
 
     print(
@@ -152,7 +255,7 @@ def main() -> None:
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny",
-                    "permissionDecisionReason": REASON,
+                    "permissionDecisionReason": REASON.format(found=found[:120]),
                 }
             }
         )
