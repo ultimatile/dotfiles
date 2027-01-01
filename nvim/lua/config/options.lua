@@ -32,4 +32,6 @@ vim.opt.iskeyword:remove({ "_" })
 
 -- vim.g.mapleader = "q"
 
+vim.g.lazyvim_lua_lsp = "emmylua_ls"
+
 require("config.usercmds")
