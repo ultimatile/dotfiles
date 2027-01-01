@@ -130,6 +130,9 @@ DENIED = [
     # One bad script among several, and a script the hook cannot see.
     "sed -e 1d -e '1a foo' f",
     'sed "$script" f',
+    # Here `$` is the last line and `l` a command whose output differs.
+    "sed -n '$l' f",
+    'sed -n "\\$l" f',
     # Every way a local sed is reached.
     "cat f | sed -i 's/a/b/'",
     "cd x && sed -i 's/a/b/' f",
@@ -140,6 +143,19 @@ DENIED = [
     "find . -name '*.md' -exec sed -i 's/a/b/' {} +",
     "fd -e md -x sed -i 's/a/b/'",
     "sed -n 1,5p f; sed -i 's/a/b/' f",
+    "fd -e md | xargs -0 -n 1 -I {} sed -i 's/a/b/' {}",
+    "fd -e md | xargs -0n1 sudo sed -i 's/a/b/'",
+    "find . -exec grep -q a {} \\; -exec sed -i 's/a/b/' {} +",
+    "if true; then sed -i 's/a/b/' f; fi",
+    "x=$(sed -i 's/a/b/' f)",
+    "echo \"$(sed -i 's/a/b/' f)\"",
+    "echo $#; sed -i 's/a/b/' f",
+    "echo ${x#a}; sed -i 's/a/b/' f",
+    "cat <<EOF\n$(sed -i 's/a/b/' f)\nEOF",
+    # Redefining the name, which makes a later `sed` do something else.
+    "sed() { :; }; awk 1 f",
+    'sed() { gsed "$@"; }',
+    'function sed { command gsed "$@"; }',
 ]
 
 ALLOWED = [
@@ -153,12 +169,37 @@ ALLOWED = [
     "sed -n -- 1p f",
     # Line numbers computed by the shell.
     'sed -n "${n},$((n + 20))p" f',
+    'sed -n "$l,$((l+10))p" f',
+    'sed -n "$2,$3p" "$1"',
+    "sed -n ${n}p f",
     # Tools with a fixed dialect, and sed as data.
     r"gsed -i 's/\s*$//' f",
     "sd a b f",
     "rg 'sed -i' .",
     "which sed",
+    "command -v sed",
     "cat <<'EOF'\nsed -i 's/a/b/' f\nEOF",
+    "cat <<\\EOF\nsed -i x\nEOF",
+    "cat <<'E-F'\nsed -i x\nE-F",
+    # sed as an argument of a command that xargs or find runs.
+    "fd -e sh | xargs rg -n sed",
+    "fd -e sh | xargs -I {} rg sed {}",
+    "find . -exec rg sed {} +",
+    # sed inside a string, after text that is easy to misread: a `#` inside a
+    # word is no comment, and `\'` does not end a `$'...'` string.
+    "fd . | xargs rg foo; echo $'it\\'s' 'use sed -i here'",
+    "fd . | xargs rg foo; echo a#1 'x\nuse sed -i here'",
+    "fd . | xargs rg foo; echo ${x#a} 'x\nuse sed -i here'",
+    "git commit -m \"$(cat <<'EOF'\nit's\n\nsed -i is blocked\nEOF\n)\"",
+    # sed as an argument after something that looks like a command boundary.
+    "rg -F '|' sed -i",
+    "echo \\; sed -i",
+    "echo $(date) sed -i",
+    # sed as an array element, a case label, or a redirection target.
+    "x=(sed awk)",
+    "x=(\nawk\nsed\n)",
+    "case $t in\n  sed) echo hi ;;\nesac",
+    "cat < sed",
     # Remote sed is GNU sed.
     r"ssh hpc sed -i 's/\s*$//' f",
     r"crewster exec sed -i 's/\s*$//' f",
@@ -212,3 +253,15 @@ def test_reason_names_the_argument_and_the_alternatives(
     assert r"s/\s*$//" in reason
     for tool in ("Edit", "sd", "gsed"):
         assert tool in reason
+
+
+def test_reason_for_a_function_says_to_drop_the_definition(
+    deny_reason: HookRunner,
+) -> None:
+    """Agents define `sed() { :; }` without calling it, so the advice on how to
+    replace a sed call would not fit.
+    """
+    reason = deny_reason(HOOK, "sed() { :; }; awk 1 f")
+    assert reason is not None
+    assert "function" in reason
+    assert "gsed" in reason

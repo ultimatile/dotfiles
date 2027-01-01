@@ -21,29 +21,33 @@
 # Remote execution is exempt. A command that runs through `ssh` or
 # `crewster exec` (an ssh wrapper for HPC login nodes) runs sed on a Linux host,
 # where it is GNU sed and sd/gsed are usually unavailable. The exemption covers
-# the whole command line, not just the ssh arguments, as a fallback for input
-# the heredoc stripping below fails to parse.
+# the whole command line, not just the ssh arguments.
 #
-# Only command positions count, so `rg sed`, `which sed` or `man sed` pass, and
-# heredoc bodies are dropped before tokenizing: they are data (a commit message
-# line starting with "sed ..."), but the tokenizer would read each line as a
-# command.
-# Known gap: sed hidden in a quoted string (`bash -c 'sed ...'`) or in a heredoc
-# fed to a local shell (`bash <<'EOF' ... EOF`) is not seen, and a shell
-# variable inside an s command is read as literal text.
+# Only a sed that runs counts, not the word in an argument, a string, an array or
+# a case label. Telling these apart takes a real shell parser, so this hook reads
+# the syntax tree of `shfmt` instead of using shell_tokens.py.
+#
+# Defining a function named sed is denied as well. Agents react to a denied sed
+# with `sed() { :; }` or `sed() { gsed "$@"; }`, and either one makes a later
+# `sed` in the command do something other than what it says.
+#
+# Known gaps: sed in a script passed as a string (`bash -c 'sed ...'`) or as a
+# heredoc (`bash <<'EOF' ... EOF`) is not seen, a shell variable inside an s
+# command is read as literal text, and a command shfmt cannot parse is let
+# through.
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
-from pathlib import Path, PurePosixPath
+from collections.abc import Iterator
+from pathlib import PurePosixPath
+from typing import Any
 
-# See block-rg-replace-confusion.py: without this, PYTHONSAFEPATH=1 makes the
-# sibling import fail and the harness silently runs the command unguarded.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from shell_tokens import is_separator, strip_heredocs, tokenize  # noqa: E402
+# A node of shfmt's JSON syntax tree. Any: the fields depend on the node type.
+Node = dict[str, Any]
 
 # Prefix commands that run their argument as a command: the token after them
 # (and after their flags / VAR=val / duration args) is again a command position.
@@ -67,6 +71,17 @@ EXEC_FLAGS = {
     "fd": {"-x", "--exec", "-X", "--exec-batch"},
 }
 
+# xargs options that take a value, which is the next argument unless attached.
+XARGS_VALUE_LETTER = re.compile(r"[adEIJLnPRSs]")
+XARGS_VALUE_LONG = {
+    "--arg-file",
+    "--delimiter",
+    "--max-args",
+    "--max-chars",
+    "--max-procs",
+    "--process-slot-var",
+}
+
 
 # --- The shared syntax, as regexes over the script text ---
 
@@ -75,6 +90,12 @@ BRACKET = r"\[\^?\]?(?:\[:[a-z]+:\]|[^\]\[\\\n])*\]"
 # Backslash escapes that mean the same in both dialects.
 LITERAL = r"\\[.*\[\]^$/\\nt-]"
 NUMBER = r"[1-9][0-9]*"
+# A plain shell variable, as word_text() writes it. Marked with NULs, which no
+# command line contains, because `$l` in the script text is also sed for "the `l`
+# command on the last line".
+VARIABLE = r"\x00(\w+)\x00"
+# The fields of a `$x` or `${x}` node; `${x#a}` and the like have more.
+PLAIN_VARIABLE_FIELDS = {"Type", "Pos", "End", "Dollar", "Rbrace", "Short", "Param"}
 
 
 def regex_syntax(extended: bool, delim: str) -> str:
@@ -95,8 +116,8 @@ def regex_syntax(extended: bool, delim: str) -> str:
 def script_syntax(extended: bool) -> re.Pattern[str]:
     """A whole sed script: commands separated by `;` or newlines."""
     context = rf"/{regex_syntax(extended, '/')}/I?"
-    # A line number may come from the shell: `${n}` or `$((n + 1))`.
-    line = rf"(?:{NUMBER}|\$\{{\w+\}}|\$\(\([^()]*\)\))"
+    # A line number may come from the shell: `$n` or `$((n + 1))`.
+    line = rf"(?:{NUMBER}|{VARIABLE}|\$\(\([^()]*\)\))"
     address = rf"(?:{line}|\$|{context})"
     addresses = rf"(?:{address}(?:,[ ]*(?:{address}|\+{NUMBER}))?[ ]*(?:![ ]*)?)?"
     flags = rf"(?:[gpiI]{{0,3}}|{NUMBER}[piI]{{0,2}})"
@@ -112,15 +133,52 @@ def script_syntax(extended: bool) -> re.Pattern[str]:
 SCRIPT = {extended: script_syntax(extended) for extended in (False, True)}
 
 
-def segments(command: str) -> list[list[str]]:
-    """Split a command line into simple commands at separator tokens."""
-    out: list[list[str]] = [[]]
-    for tok in tokenize(strip_heredocs(command)):
-        if is_separator(tok):
-            out.append([])
-        else:
-            out[-1].append(tok)
-    return [seg for seg in out if seg]
+def syntax_tree(command: str) -> Node | None:
+    """The command parsed by shfmt, or None if it is not valid bash."""
+    # A missing shfmt raises on purpose: the harness then reports a hook error,
+    # where returning None would turn the guard off without a word.
+    done = subprocess.run(
+        ["shfmt", "-ln", "bash", "--to-json"],
+        input=command.encode(),
+        capture_output=True,
+        check=False,
+    )
+    return json.loads(done.stdout) if done.returncode == 0 else None
+
+
+def nodes(tree: Node) -> Iterator[Node]:
+    """Every node of the tree, in the order of the source."""
+    stack: list[Any] = [tree]  # Any: nodes, lists of nodes and plain values
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            yield item
+            stack.extend(reversed(item.values()))
+        elif isinstance(item, list):
+            stack.extend(reversed(item))
+
+
+def word_text(parts: list[Node], source: bytes, quoted: bool = False) -> str:
+    """A word as the command receives it. A plain variable becomes VARIABLE, any
+    other expansion stays as written.
+    """
+    out = ""
+    for part in parts:
+        match part["Type"]:
+            case "Lit":
+                escaped = r'\\([$`"\\])' if quoted else r"\\(.)"
+                out += re.sub(escaped, r"\1", part["Value"], flags=re.DOTALL)
+            case "SglQuoted" if not part.get("Dollar"):
+                out += part.get("Value", "")
+            case "DblQuoted":
+                out += word_text(part.get("Parts", []), source, quoted=True)
+            case "ParamExp" if part.keys() <= PLAIN_VARIABLE_FIELDS:
+                out += f"\0{part['Param']['Value']}\0"
+            case _:
+                # shfmt leaves an offset of 0 out.
+                start = part["Pos"].get("Offset", 0)
+                out += source[start : part["End"]["Offset"]].decode()
+    return out
 
 
 def strip_prefix(seg: list[str]) -> list[str]:
@@ -130,7 +188,9 @@ def strip_prefix(seg: list[str]) -> list[str]:
         tok = seg[i]
         if ASSIGNMENT.match(tok):
             i += 1
-        elif PurePosixPath(tok).name in WRAPPERS:
+        elif name(tok) == "command" and seg[i + 1 : i + 2] in (["-v"], ["-V"]):
+            return []  # looks the command up instead of running it
+        elif name(tok) in WRAPPERS:
             i += 1
             while i < n and (
                 seg[i].startswith("-")
@@ -160,27 +220,42 @@ def is_remote(seg: list[str]) -> bool:
     return False
 
 
-def sed_args(seg: list[str]) -> list[str] | None:
-    """Arguments of the sed this simple command runs, directly or via
-    xargs/find/fd. None if it runs no sed.
+def xargs_command(args: list[str]) -> list[str]:
+    """The command xargs runs, without xargs' own options."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        tok = args[i]
+        i += 1
+        if tok == "--":
+            break
+        if tok.startswith("--"):
+            takes_next = tok in XARGS_VALUE_LONG
+        else:
+            # In a cluster, what follows the first such letter is its value.
+            letter = XARGS_VALUE_LETTER.search(tok)
+            takes_next = letter is not None and letter.end() == len(tok)
+        i += takes_next
+    return args[i:]
+
+
+def sed_calls(seg: list[str]) -> Iterator[list[str]]:
+    """Arguments of each sed this simple command runs, directly or via
+    xargs/find/fd.
     """
+    seg = strip_prefix(seg)
     if not seg:
-        return None
+        return
     head = name(seg[0])
     if head == "sed":
-        return seg[1:]
-    if head == "xargs":
-        for k, tok in enumerate(seg[1:], start=1):
-            if name(tok) == "sed":
-                return seg[k + 1 :]
-        return None
-    flags = EXEC_FLAGS.get(head, set())
-    for k, tok in enumerate(seg):
-        if tok in flags:
-            rest = strip_prefix(seg[k + 1 :])
-            if rest and name(rest[0]) == "sed":
-                return rest[1:]
-    return None
+        yield seg[1:]
+    elif head == "xargs":
+        yield from sed_calls(xargs_command(seg[1:]))
+    elif head in EXEC_FLAGS:
+        for k, tok in enumerate(seg):
+            if tok in EXEC_FLAGS[head]:
+                rest = seg[k + 1 :]
+                end = rest.index(";") if ";" in rest else len(rest)
+                yield from sed_calls(rest[:end])
 
 
 def unshared(args: list[str]) -> str | None:
@@ -212,18 +287,42 @@ def unshared(args: list[str]) -> str | None:
     return None
 
 
-def offending(command: str) -> str | None:
-    """The first unshared argument given to a local sed, or None."""
-    segs = [strip_prefix(s) for s in segments(command)]
-    if any(is_remote(s) for s in segs):
+def denial(command: str) -> str | None:
+    """Why this command line is denied, or None."""
+    # Most commands never mention sed; spare them the parse.
+    tree = syntax_tree(command) if "sed" in command else None
+    if tree is None:
         return None
+
+    source = command.encode()
+    segs: list[list[str]] = []
+    defines_sed = False
+    for node in nodes(tree):
+        match node.get("Type"):
+            case "CallExpr":
+                words = node.get("Args", [])
+                segs.append([word_text(w["Parts"], source) for w in words])
+            case "FuncDecl":
+                defines_sed = defines_sed or node["Name"]["Value"] == "sed"
+            case _:
+                pass
+
+    if any(is_remote(strip_prefix(seg)) for seg in segs):
+        return None
+    if defines_sed:
+        return FUNCTION_REASON
     for seg in segs:
-        args = sed_args(seg)
-        found = unshared(args) if args is not None else None
-        if found:
-            return found
+        for args in sed_calls(seg):
+            if found := unshared(args):
+                found = re.sub(VARIABLE, r"${\1}", found)
+                return REASON.format(found=found[:120])
     return None
 
+
+FUNCTION_REASON = (
+    "Blocked: do not define a function named `sed`. If nothing in the command "
+    "calls `sed`, just leave the definition out. To run GNU sed, call `gsed`."
+)
 
 # Listed by purpose, not inferred from the command: the agent knows its purpose,
 # and the options shown here are the ones it picks from.
@@ -245,8 +344,8 @@ def main() -> None:
         return
 
     command = data.get("tool_input", {}).get("command", "")
-    found = offending(command) if command else None
-    if not found:
+    reason = denial(command)
+    if reason is None:
         return
 
     print(
@@ -255,7 +354,7 @@ def main() -> None:
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny",
-                    "permissionDecisionReason": REASON.format(found=found[:120]),
+                    "permissionDecisionReason": reason,
                 }
             }
         )
