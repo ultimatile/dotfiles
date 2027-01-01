@@ -8,7 +8,11 @@ This document outlines the coding standards and practices.
 - Use fd for finding files
 - Use fzf for fuzzy finder
 - Use hyperfine for benchmarking
-- Edit files with Edit. Use `sd` only for the same substitution across multiple local files (cross-line patterns need `-A`). Over ssh / `crewster exec`, plain `sed` is fine.
+- Change files with Edit/Write, not with a script (`python`, `awk`, `sd`, `sed -i`, heredoc): only Edit checks that the old text matches exactly once, and `Edit|Write` hooks miss shell edits.
+- Exceptions, for local files:
+  - The same mechanical substitution across multiple files: `sd` (`-F` for literal text, `-A` for cross-line patterns). It exits 0 even when nothing matches.
+  - New text that has to be computed (renumbering, depends on surrounding lines): `python` or `awk`. Fixed old text to fixed new text is Edit, even when it spans lines or takes several calls.
+- Over ssh / `crewster exec`, plain `sed` is fine.
 
 ## Working style
 
