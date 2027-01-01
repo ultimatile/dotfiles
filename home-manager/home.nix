@@ -45,12 +45,7 @@
     clang-tools # brew: clang-format
     claude-powerline
     cloc
-    # Temporary workaround for NixOS/nixpkgs#607201 (gfxstream build failure with clang 23)
-    (colima.override {
-      krunkit = {
-        meta.platforms = [ ];
-      };
-    })
+    colima
     direnv
     docker
     dust
