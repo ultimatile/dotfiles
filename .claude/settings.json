@@ -192,7 +192,16 @@
   },
   "enabledPlugins": {
     "rust-analyzer-lsp@claude-plugins-official": true,
-    "clangd-lsp@claude-plugins-official": true
+    "clangd-lsp@claude-plugins-official": true,
+    "gate-lock@development-skills": true
+  },
+  "extraKnownMarketplaces": {
+    "development-skills": {
+      "source": {
+        "source": "github",
+        "repo": "ultimatile/development-skills"
+      }
+    }
   },
   "language": "Japanese",
   "alwaysThinkingEnabled": true,
